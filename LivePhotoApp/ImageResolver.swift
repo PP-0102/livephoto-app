@@ -13,6 +13,10 @@ struct ImageItem: Identifiable {
     /// nil for ordinary static images. The clip is the ~2s mp4 at
     /// imageList[].stream.h264[0].masterUrl.
     let livePhotoClipURL: URL?
+    /// Small thumbnail for the grid (hotel sources only). Saving always
+    /// uses imageURL (the original); the grid uses this when present so
+    /// it never shows a watermarked size variant. nil = use imageURL.
+    let thumbURL: URL? = nil
 }
 
 /// One video found inside a Xiaohongshu note (a video note has one).
@@ -35,6 +39,24 @@ struct NoteMedia {
     let video: VideoItem?
     let title: String
     let bodyText: String
+    /// Source platform. Defaults keep the Xiaohongshu / Douyin call
+    /// sites unchanged; hotel resolvers pass .ctrip / .meituan.
+    let platform: MediaPlatform
+    /// Hotel name for Ctrip / Meituan ("" for notes).
+    let hotelTitle: String
+    /// Room-type groups for Meituan hotels ([] = flat list).
+    let roomGroups: [RoomGroup]
+
+    init(images: [ImageItem], video: VideoItem?, title: String, bodyText: String,
+         platform: MediaPlatform = .xiaohongshu, hotelTitle: String = "", roomGroups: [RoomGroup] = []) {
+        self.images = images
+        self.video = video
+        self.title = title
+        self.bodyText = bodyText
+        self.platform = platform
+        self.hotelTitle = hotelTitle
+        self.roomGroups = roomGroups
+    }
 }
 
 // MARK: - Errors

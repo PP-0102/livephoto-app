@@ -8,6 +8,16 @@ final class ImageViewModel: ObservableObject {
     @Published var linkText = ""
     @Published var items: [ImageItem] = []
     @Published var video: VideoItem? = nil
+    /// Source platform of the parsed link (Xiaohongshu / Douyin /
+    /// Ctrip hotel / Meituan hotel). Drives the hotel UI below.
+    @Published var platform: MediaPlatform = .xiaohongshu
+    @Published var hotelTitle = ""
+    @Published var roomGroups: [RoomGroup] = []
+    /// In-app browser sheet for Meituan login / Ctrip verification.
+    @Published var isShowingHotelWebView = false
+    @Published var hotelWebViewUrl = ""
+    @Published var hotelWebViewPlatform: MediaPlatform = .meituan
+    @Published var isSavingAlbum = false
     /// Headline and full body text of the parsed note, for the Ctrip hand-off.
     @Published var noteTitle = ""
     @Published var noteBody = ""
@@ -60,12 +70,13 @@ final class ImageViewModel: ObservableObject {
     }
 
     /// Parse the pasted link and list the images (and video) in the note.
-    /// Douyin links go to the Douyin resolver; everything else goes to
-    /// the Xiaohongshu resolver.
+    /// Routing by platform: Ctrip hotel -> CtripResolver, Meituan hotel
+    /// -> MeituanResolver, Douyin -> DouyinResolver, everything else ->
+    /// Xiaohongshu resolver.
     func parse() async {
         let link = linkText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !link.isEmpty else {
-            status = "请先粘贴小红书或抖音笔记链接"
+            status = "请先粘贴小红书 / 抖音 / 携程酒店 / 美团酒店链接"
             return
         }
         isParsing = true
@@ -73,6 +84,9 @@ final class ImageViewModel: ObservableObject {
         video = nil
         noteTitle = ""
         noteBody = ""
+        platform = .xiaohongshu
+        hotelTitle = ""
+        roomGroups = []
         savedIDs = []
         liveSavedIDs = []
         liveSavingIDs = []
@@ -80,29 +94,108 @@ final class ImageViewModel: ObservableObject {
         status = "正在解析…"
         do {
             let lower = link.lowercased()
-            let isDouyin = lower.contains("douyin.com") || lower.contains("v.douyin.com")
-            let media = isDouyin
-                ? try await DouyinResolver.resolve(link: link)
-                : try await ImageResolver.resolve(link: link)
-            items = media.images
-            video = media.video
-            noteTitle = media.title
-            noteBody = media.bodyText
-            if media.video != nil {
-                status = items.isEmpty
-                    ? "找到 1 个视频"
-                    : "找到 1 个视频和 \(items.count) 张图片"
+            let media: NoteMedia
+            if CtripResolver.isCtripLink(link) {
+                media = try await CtripResolver.resolve(link: link)
+            } else if MeituanResolver.isMeituanLink(link) {
+                media = try await MeituanResolver.resolve(link: link)
+            } else if lower.contains("douyin.com") || lower.contains("v.douyin.com") {
+                media = try await DouyinResolver.resolve(link: link)
             } else {
-                status = "找到 \(items.count) 张图片"
+                media = try await ImageResolver.resolve(link: link)
             }
-            let liveCount = liveItems.count
-            if liveCount > 0 {
-                status += "（其中 \(liveCount) 张是实况）"
+            applyMedia(media)
+        } catch {
+            // Meituan needs a login: open the in-app browser so the user
+            // logs in there, instead of showing a dead-end error.
+            if error is MeituanResolver.NeedsLoginError {
+                status = (error as? LocalizedError)?.errorDescription ?? "美团需要登录"
+                openHotelWebView(link: link, platform: .meituan)
+            } else if CtripResolver.isCtripLink(link),
+                      case ResolverError.stateNotFound = error {
+                // Ctrip verification page only: other Ctrip errors
+                // (invalid link, no photos, network) show the error
+                // instead of opening a browser for a dead link.
+                status = "携程需要验证，请在打开的网页里完成验证，再点「抓取图片」。"
+                openHotelWebView(link: link, platform: .ctrip)
+            } else {
+                status = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }
+        }
+        isParsing = false
+    }
+
+    /// Fill the UI from a parsed result (shared by direct parse and by
+    /// the WebView fallback, which supplies rendered HTML).
+    func applyMedia(_ media: NoteMedia) {
+        items = media.images
+        video = media.video
+        noteTitle = media.title
+        noteBody = media.bodyText
+        platform = media.platform
+        hotelTitle = media.hotelTitle
+        roomGroups = media.roomGroups
+        if media.video != nil {
+            status = items.isEmpty
+                ? "找到 1 个视频"
+                : "找到 1 个视频和 \(items.count) 张图片"
+        } else {
+            status = "找到 \(items.count) 张图片"
+        }
+        if !hotelTitle.isEmpty {
+            status = "\(media.platform.displayName) · \(hotelTitle)：找到 \(items.count) 张图片"
+            if !roomGroups.isEmpty {
+                status += "（\(roomGroups.count) 个房型）"
+            }
+        }
+        let liveCount = liveItems.count
+        if liveCount > 0 {
+            status += "（其中 \(liveCount) 张是实况）"
+        }
+    }
+
+    /// Open the in-app browser for a hotel link (Meituan login /
+    /// Ctrip verification). The page URL is the hotel detail page.
+    func openHotelWebView(link: String, platform: MediaPlatform) {
+        var pageUrl = ""
+        if platform == .meituan {
+            if let id = MeituanResolver.extractPoiId(link) {
+                pageUrl = MeituanResolver.detailUrl(id)
+            } else if let url = ImageResolver.extractLinkURL(from: link) {
+                pageUrl = url.absoluteString
+            }
+        } else {
+            if let id = CtripResolver.extractHotelId(link) {
+                pageUrl = CtripResolver.detailUrl(id)
+            } else if let url = ImageResolver.extractLinkURL(from: link) {
+                pageUrl = url.absoluteString
+            }
+        }
+        guard !pageUrl.isEmpty else { return }
+        hotelWebViewUrl = pageUrl
+        hotelWebViewPlatform = platform
+        isShowingHotelWebView = true
+    }
+
+    /// Called when the WebView's 抓取图片 returns rendered HTML.
+    func parseHotelHTML(_ html: String) {
+        isShowingHotelWebView = false
+        do {
+            let media: NoteMedia
+            if hotelWebViewPlatform == .ctrip {
+                let id = CtripResolver.extractHotelId(hotelWebViewUrl) ?? ""
+                guard let m = CtripResolver.parseHTML(html, hotelId: id) else {
+                    throw ResolverError.noMedia
+                }
+                media = m
+            } else {
+                let id = MeituanResolver.extractPoiId(hotelWebViewUrl) ?? ""
+                media = try MeituanResolver.parseHTML(html, poiId: id)
+            }
+            applyMedia(media)
         } catch {
             status = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
-        isParsing = false
     }
 
     /// Save one Live Photo to the Photos library as a real Live Photo.
@@ -272,6 +365,77 @@ final class ImageViewModel: ObservableObject {
         }
     }
 
+    /// Save hotel photos into a named Photos album
+    /// ("<酒店名>" or "<酒店名>-<房型名>"). Falls back to the plain
+    /// save when the album step fails, so photos are never lost.
+    func saveToAlbum(_ groupItems: [ImageItem], albumTitle: String) async {
+        guard !groupItems.isEmpty, !isSavingAlbum else { return }
+        guard await ImageSaver.requestAccess() else {
+            status = SaverError.photoAccessDenied.errorDescription ?? "没有相册权限"
+            return
+        }
+        isSavingAlbum = true
+        status = "正在保存到相册「\(albumTitle)」…"
+        do {
+            let count = try await AlbumSaver.saveImages(groupItems, albumTitle: albumTitle)
+            status = "已保存 \(count) 张到相册「\(albumTitle)」"
+        } catch {
+            status = "存专辑失败，改为直接保存到相册…"
+            for item in groupItems where !savedIDs.contains(item.id) {
+                do {
+                    try await ImageSaver.saveImage(item: item)
+                    savedIDs.insert(item.id)
+                } catch { /* keep going; final status counts what landed */ }
+            }
+            status = "已保存 \(savedIDs.count)/\(groupItems.count) 张到相册"
+        }
+        isSavingAlbum = false
+    }
+
+    func saveAllToAlbum() async {
+        let title = hotelTitle.isEmpty ? "图片视频下载" : hotelTitle
+        await saveToAlbum(items, albumTitle: title)
+    }
+
+    func saveGroupToAlbum(_ group: RoomGroup) async {
+        let base = hotelTitle.isEmpty ? "图片视频下载" : hotelTitle
+        await saveToAlbum(group.images, albumTitle: "\(base)-\(group.name)")
+    }
+
+    /// Hand the article to Meituan, parallel to sendToCtrip: copy
+    /// title + body, save the media to Photos, then open the Meituan
+    /// app. Meituan offers no public publish API and no deep link that
+    /// accepts a prefilled post either, so the last step stays manual.
+    func sendToMeituan() async {
+        guard !isSendingToCtrip, !isParsing, !isSavingAll, !isSavingAllLive else { return }
+        if items.isEmpty && video == nil {
+            await parse()
+        }
+        guard !items.isEmpty || video != nil else { return }
+        isSendingToCtrip = true
+        status = "正在准备转到美团…"
+        let text = ctripText
+        if !text.isEmpty {
+            UIPasteboard.general.string = text
+        }
+        if video != nil {
+            await saveVideo()
+        }
+        if !items.isEmpty {
+            await saveAll()
+        }
+        let savedCount = savedIDs.count + liveSavedIDs.count
+        if let url = URL(string: "imeituan://"), UIApplication.shared.canOpenURL(url) {
+            let opened = await UIApplication.shared.open(url)
+            status = opened
+                ? "已复制好文字，图片已存到相册，在美团里发笔记、选图、粘贴文字即可"
+                : "已复制好文字，图片已存到相册（\(savedCount) 张），请手动打开美团 App"
+        } else {
+            status = "已复制好文字，图片已存到相册（\(savedCount) 张）。没有装美团 App 的话请先安装"
+        }
+        isSendingToCtrip = false
+    }
+
     /// Clear the link field and the parsed results.
     func clear() {
         linkText = ""
@@ -279,6 +443,9 @@ final class ImageViewModel: ObservableObject {
         video = nil
         noteTitle = ""
         noteBody = ""
+        platform = .xiaohongshu
+        hotelTitle = ""
+        roomGroups = []
         status = ""
         savedIDs = []
         savingIDs = []
@@ -304,7 +471,13 @@ final class ImageViewModel: ObservableObject {
         if !liveItems.isEmpty {
             await saveAllLivePhotos()
         }
-        await saveAll()
+        // Hotels go to a named album (hotel name / room type);
+        // notes go to the Photos library as before.
+        if platform == .ctrip || platform == .meituan {
+            await saveAllToAlbum()
+        } else {
+            await saveAll()
+        }
     }
 
     /// The text copied for Ctrip: title + body, without duplicating the
@@ -403,6 +576,34 @@ final class ImageViewModel: ObservableObject {
 
 }
 
+// MARK: - iOS 15-27 navigation compatibility
+//
+// NavigationView is the only navigation container on iOS 15, but it is
+// deprecated from iOS 16 and may be removed in a future SDK. This wrapper
+// uses NavigationStack on iOS 16+ and NavigationView on iOS 15, so the
+// same binary runs on iOS 15.0 through the latest SDK (iOS 26/27) with
+// no iOS 16+ API ever called on iOS 15.
+
+struct CompatibleNavigationView<Content: View>: View {
+    let content: () -> Content
+    init(@ViewBuilder content: @escaping () -> Content) {
+        self.content = content
+    }
+    var body: some View {
+        Group {
+            if #available(iOS 16, *) {
+                NavigationStack {
+                    content()
+                }
+            } else {
+                NavigationView {
+                    content()
+                }
+            }
+        }
+    }
+}
+
 // MARK: - View
 
 struct ContentView: View {
@@ -412,11 +613,11 @@ struct ContentView: View {
     @State private var previewItem: ImageItem? = nil
 
     var body: some View {
-        NavigationView {
+        CompatibleNavigationView {
             VStack(alignment: .leading, spacing: 12) {
                 // Link input
                 HStack(spacing: 8) {
-                    TextField("粘贴小红书或抖音笔记链接", text: $viewModel.linkText)
+                    TextField("粘贴小红书 / 抖音 / 携程酒店 / 美团酒店链接", text: $viewModel.linkText)
                         .textFieldStyle(.roundedBorder)
                         .disableAutocorrection(true)
                         .keyboardType(.URL)
@@ -485,6 +686,59 @@ struct ContentView: View {
                     .font(.subheadline)
                 }
 
+                // Hotel header: platform + hotel name + room groups.
+                if !viewModel.hotelTitle.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Text(viewModel.platform.displayName)
+                                .font(.caption2)
+                                .fontWeight(.bold)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.blue.opacity(0.15))
+                                .foregroundColor(.blue)
+                                .cornerRadius(4)
+                            Text(viewModel.hotelTitle)
+                                .font(.headline)
+                                .lineLimit(2)
+                        }
+                        if !viewModel.roomGroups.isEmpty {
+                            Text("房型：" + viewModel.roomGroups.map { "\($0.name)\($0.images.count)张" }.joined(separator: "、"))
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                        }
+                        HStack(spacing: 8) {
+                            Button(action: {
+                                Task { await viewModel.saveAllToAlbum() }
+                            }) {
+                                Text(viewModel.isSavingAlbum ? "正在保存…" : "全部保存到专辑（\(viewModel.items.count) 张）")
+                                    .fontWeight(.semibold)
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(viewModel.isSavingAlbum || viewModel.items.isEmpty)
+                            Button("在网页中打开") {
+                                viewModel.openHotelWebView(link: viewModel.linkText,
+                                                           platform: viewModel.platform)
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        // One save button per room type (album "<酒店>-<房型>").
+                        ForEach(viewModel.roomGroups) { group in
+                            HStack {
+                                Text("\(group.name)（\(group.images.count) 张）")
+                                    .font(.subheadline)
+                                Spacer()
+                                Button("保存该房型") {
+                                    Task { await viewModel.saveGroupToAlbum(group) }
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(viewModel.isSavingAlbum)
+                            }
+                        }
+                    }
+                }
+
                 // Video card (for a video note)
                 if let video = viewModel.video {
                     VideoRow(
@@ -527,22 +781,34 @@ struct ContentView: View {
 
                 // Hand the whole article to Ctrip (only when something was parsed)
                 if !viewModel.items.isEmpty || viewModel.video != nil {
-                    Button(action: {
-                        linkFieldFocused = false
-                        Task { await viewModel.sendToCtrip() }
-                    }) {
-                        HStack {
-                            if viewModel.isSendingToCtrip {
-                                ProgressView()
-                                    .progressViewStyle(.circular)
+                    HStack(spacing: 8) {
+                        Button(action: {
+                            linkFieldFocused = false
+                            Task { await viewModel.sendToCtrip() }
+                        }) {
+                            HStack {
+                                if viewModel.isSendingToCtrip {
+                                    ProgressView()
+                                        .progressViewStyle(.circular)
+                                }
+                                Text(viewModel.isSendingToCtrip ? "正在准备…" : "转到携程发布")
+                                    .fontWeight(.semibold)
                             }
-                            Text(viewModel.isSendingToCtrip ? "正在准备…" : "转到携程发布")
-                                .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity)
                         }
-                        .frame(maxWidth: .infinity)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(viewModel.isSendingToCtrip || viewModel.isParsing || viewModel.isSavingAll || viewModel.isSavingAllLive)
+                        Button(action: {
+                            linkFieldFocused = false
+                            Task { await viewModel.sendToMeituan() }
+                        }) {
+                            Text("转到美团")
+                                .fontWeight(.semibold)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(viewModel.isSendingToCtrip || viewModel.isParsing || viewModel.isSavingAll || viewModel.isSavingAllLive)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(viewModel.isSendingToCtrip || viewModel.isParsing || viewModel.isSavingAll || viewModel.isSavingAllLive)
                 }
 
                 // Image list
@@ -586,6 +852,16 @@ struct ContentView: View {
             }
             .sheet(isPresented: $viewModel.isShowingLog) {
                 LogView(viewModel: viewModel)
+            }
+            .sheet(isPresented: $viewModel.isShowingHotelWebView) {
+                HotelWebView(platform: viewModel.hotelWebViewPlatform,
+                             pageUrl: viewModel.hotelWebViewUrl,
+                             onExtract: { html in
+                                 viewModel.parseHotelHTML(html)
+                             },
+                             onClose: {
+                                 viewModel.isShowingHotelWebView = false
+                             })
             }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -686,9 +962,10 @@ struct ImageRow: View {
     var body: some View {
         HStack(spacing: 12) {
             // Thumbnail (WebP; UIImage decodes it on iOS 14+).
-            // Tap it to open the full-screen preview (original quality,
+            // Hotel sources supply a small watermark-free thumb;
+            // tap it to open the full-screen preview (original quality,
             // pinch to zoom).
-            AsyncImage(url: item.imageURL) { phase in
+            AsyncImage(url: item.thumbURL ?? item.imageURL) { phase in
                 switch phase {
                 case .success(let image):
                     image
@@ -885,7 +1162,7 @@ struct LogView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationView {
+        CompatibleNavigationView {
             ScrollView {
                 Text(viewModel.logText)
                     .font(.system(.caption, design: .monospaced))

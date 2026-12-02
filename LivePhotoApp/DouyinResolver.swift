@@ -203,7 +203,7 @@ struct DouyinResolver {
         guard !images.isEmpty || video != nil else { throw ResolverError.noMedia }
         // Douyin has no separate headline; the desc is both title and body.
         let text = (note["desc"] as? String) ?? ""
-        return NoteMedia(images: images, video: video, title: text, bodyText: text)
+        return NoteMedia(images: images, video: video, title: text, bodyText: text, platform: .douyin)
     }
 
     /// Build the video item from a Douyin item dictionary.
