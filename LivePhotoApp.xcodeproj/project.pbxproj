@@ -13,6 +13,11 @@
 		A1632E6B3BF94133A21EC63A /* ImageSaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36C2628D42C341C2B5EC95A3 /* ImageSaver.swift */; };
 		2B6760AB67864967AB722A46 /* DouyinResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69C8826938B94D609D6ED08A /* DouyinResolver.swift */; };
 		C30D63AF9B09A084E76D6A21 /* LivePhotoSaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ABA40344D5AE3496A90D9EC /* LivePhotoSaver.swift */; };
+		7A1B2C3D4E5F60718293A4B5 /* HotelTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1B2C3D4E5F60718293A4B6 /* HotelTypes.swift */; };
+		7A1B2C3D4E5F60718293A4B7 /* CtripResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1B2C3D4E5F60718293A4B8 /* CtripResolver.swift */; };
+		7A1B2C3D4E5F60718293A4B9 /* MeituanResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1B2C3D4E5F60718293A4BA /* MeituanResolver.swift */; };
+		7A1B2C3D4E5F60718293A4BB /* HotelWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1B2C3D4E5F60718293A4BC /* HotelWebView.swift */; };
+		7A1B2C3D4E5F60718293A4BD /* AlbumSaver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1B2C3D4E5F60718293A4BE /* AlbumSaver.swift */; };
 		F611ED3276C9439F90182C17 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B0B0AED11EB7454FB9FE5687 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -23,6 +28,11 @@
 		36C2628D42C341C2B5EC95A3 /* ImageSaver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageSaver.swift; sourceTree = "<group>"; };
 		69C8826938B94D609D6ED08A /* DouyinResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DouyinResolver.swift; sourceTree = "<group>"; };
 		2ABA40344D5AE3496A90D9EC /* LivePhotoSaver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePhotoSaver.swift; sourceTree = "<group>"; };
+		7A1B2C3D4E5F60718293A4B6 /* HotelTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotelTypes.swift; sourceTree = "<group>"; };
+		7A1B2C3D4E5F60718293A4B8 /* CtripResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CtripResolver.swift; sourceTree = "<group>"; };
+		7A1B2C3D4E5F60718293A4BA /* MeituanResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeituanResolver.swift; sourceTree = "<group>"; };
+		7A1B2C3D4E5F60718293A4BC /* HotelWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotelWebView.swift; sourceTree = "<group>"; };
+		7A1B2C3D4E5F60718293A4BE /* AlbumSaver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumSaver.swift; sourceTree = "<group>"; };
 		6E4CC36CD64548348133217F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B0B0AED11EB7454FB9FE5687 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		8F217EA33E3A4FF68BEFC1BF /* LivePhotoApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LivePhotoApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -56,6 +66,11 @@
 				36C2628D42C341C2B5EC95A3 /* ImageSaver.swift */,
 				69C8826938B94D609D6ED08A /* DouyinResolver.swift */,
 				2ABA40344D5AE3496A90D9EC /* LivePhotoSaver.swift */,
+				7A1B2C3D4E5F60718293A4B6 /* HotelTypes.swift */,
+				7A1B2C3D4E5F60718293A4B8 /* CtripResolver.swift */,
+				7A1B2C3D4E5F60718293A4BA /* MeituanResolver.swift */,
+				7A1B2C3D4E5F60718293A4BC /* HotelWebView.swift */,
+				7A1B2C3D4E5F60718293A4BE /* AlbumSaver.swift */,
 				B0B0AED11EB7454FB9FE5687 /* Assets.xcassets */,
 				6E4CC36CD64548348133217F /* Info.plist */,
 			);
@@ -145,6 +160,11 @@
 				A1632E6B3BF94133A21EC63A /* ImageSaver.swift in Sources */,
 				2B6760AB67864967AB722A46 /* DouyinResolver.swift in Sources */,
 				C30D63AF9B09A084E76D6A21 /* LivePhotoSaver.swift in Sources */,
+				7A1B2C3D4E5F60718293A4B5 /* HotelTypes.swift in Sources */,
+				7A1B2C3D4E5F60718293A4B7 /* CtripResolver.swift in Sources */,
+				7A1B2C3D4E5F60718293A4B9 /* MeituanResolver.swift in Sources */,
+				7A1B2C3D4E5F60718293A4BB /* HotelWebView.swift in Sources */,
+				7A1B2C3D4E5F60718293A4BD /* AlbumSaver.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
