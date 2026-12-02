@@ -16,7 +16,7 @@ struct ImageItem: Identifiable {
     /// Small thumbnail for the grid (hotel sources only). Saving always
     /// uses imageURL (the original); the grid uses this when present so
     /// it never shows a watermarked size variant. nil = use imageURL.
-    let thumbURL: URL? = nil
+    let thumbURL: URL?
 
     /// Explicit init (the synthesized memberwise init does not reliably
     /// expose `thumbURL` as a parameter on the CI Xcode, which rejected
