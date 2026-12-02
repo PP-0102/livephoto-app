@@ -17,6 +17,20 @@ struct ImageItem: Identifiable {
     /// uses imageURL (the original); the grid uses this when present so
     /// it never shows a watermarked size variant. nil = use imageURL.
     let thumbURL: URL? = nil
+
+    /// Explicit init (the synthesized memberwise init does not reliably
+    /// expose `thumbURL` as a parameter on the CI Xcode, which rejected
+    /// the Ctrip / Meituan call sites with "extra argument 'thumbURL'").
+    init(id: String, imageURL: URL, fallbackURL: URL, width: Int, height: Int,
+         livePhotoClipURL: URL?, thumbURL: URL? = nil) {
+        self.id = id
+        self.imageURL = imageURL
+        self.fallbackURL = fallbackURL
+        self.width = width
+        self.height = height
+        self.livePhotoClipURL = livePhotoClipURL
+        self.thumbURL = thumbURL
+}
 }
 
 /// One video found inside a Xiaohongshu note (a video note has one).
