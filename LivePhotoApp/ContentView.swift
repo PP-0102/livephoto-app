@@ -13,10 +13,17 @@ final class ImageViewModel: ObservableObject {
     @Published var platform: MediaPlatform = .xiaohongshu
     @Published var hotelTitle = ""
     @Published var roomGroups: [RoomGroup] = []
-    /// In-app browser sheet for Meituan login / Ctrip verification.
+    /// In-app browser sheet for Meituan login / Ctrip verification,
+    /// and for account login / web publishing. `hotelWebViewHint` and
+    /// `hotelWebViewTitle` customise the sheet for login / publish mode
+    /// (nil = hotel guidance); `hotelWebViewShowGrab = false` hides the
+    /// 抓取图片 button on login / publish pages.
     @Published var isShowingHotelWebView = false
     @Published var hotelWebViewUrl = ""
     @Published var hotelWebViewPlatform: MediaPlatform = .meituan
+    @Published var hotelWebViewHint: String? = nil
+    @Published var hotelWebViewTitle: String? = nil
+    @Published var hotelWebViewShowGrab = true
     @Published var isSavingAlbum = false
     /// Headline and full body text of the parsed note, for the Ctrip hand-off.
     @Published var noteTitle = ""
@@ -174,7 +181,80 @@ final class ImageViewModel: ObservableObject {
         guard !pageUrl.isEmpty else { return }
         hotelWebViewUrl = pageUrl
         hotelWebViewPlatform = platform
+        hotelWebViewHint = nil
+        hotelWebViewTitle = nil
+        hotelWebViewShowGrab = true
         isShowingHotelWebView = true
+    }
+
+    /// Open the in-app browser on a platform's login page. The login
+    /// happens inside this app's WebView (SMS login), and the cookies
+    /// stay in this app, so the user logs in once and the publish page
+    /// later opens already logged in. This does NOT log the user into
+    /// the Ctrip / Meituan apps themselves — those keep their own login.
+    /// - Ctrip: the official content center login, we.ctrip.com
+    ///   (verified 2026-12-02: the footer link "携程内容中心" on a
+    ///   Ctrip note page opens this login).
+    /// - Meituan: the mobile site home, which asks for login when needed.
+    ///   Meituan's publish page address could not be verified from the
+    ///   cloud browser (it was blocked by Meituan's verification wall),
+    ///   so Meituan login here mainly serves the hotel image download;
+    ///   publishing to Meituan still goes through the Meituan app.
+    func openLoginWebView(platform: MediaPlatform) {
+        if platform == .ctrip {
+            hotelWebViewUrl = "https://we.ctrip.com/account/login"
+            hotelWebViewTitle = "登录携程"
+            hotelWebViewHint = "在携程内容中心登录你的携程账号（短信登录）。登录状态会保存在本 App 里，登录一次就行；登录后点关闭，再点「在网页发笔记」。"
+        } else {
+            hotelWebViewUrl = "https://i.meituan.com"
+            hotelWebViewTitle = "登录美团"
+            hotelWebViewHint = "在美团登录你的账号（短信登录）。登录状态会保存在本 App 里，美团酒店下载时不用每次都登。发笔记仍需在美团 App 里完成。"
+        }
+        hotelWebViewPlatform = platform
+        hotelWebViewShowGrab = false
+        isShowingHotelWebView = true
+    }
+
+    /// Copy title + body to the clipboard and save the video / images
+    /// to Photos, so the publish step (in the app or on the web) only
+    /// has to pick photos and paste. Returns how many images were saved.
+    func preparePublishTextAndMedia() async -> Int {
+        let text = ctripText
+        if !text.isEmpty {
+            UIPasteboard.general.string = text
+        }
+        if video != nil {
+            await saveVideo()
+        }
+        if !items.isEmpty {
+            await saveAll()
+        }
+        return savedIDs.count + liveSavedIDs.count
+    }
+
+    /// Publish to Ctrip on the web: prepare text + photos, then open
+    /// the Ctrip content center in the in-app browser. If the user
+    /// already logged in with 「登录携程」, the center opens logged in
+    /// and they can publish directly; otherwise this same page is the
+    /// login page, so login and publish happen in one place.
+    func publishOnWebCtrip() async {
+        guard !isSendingToCtrip, !isParsing, !isSavingAll, !isSavingAllLive else { return }
+        if items.isEmpty && video == nil {
+            await parse()
+        }
+        guard !items.isEmpty || video != nil else { return }
+        isSendingToCtrip = true
+        status = "正在准备在网页发笔记…"
+        let savedCount = await preparePublishTextAndMedia()
+        LivePhotoLog.shared.append("网页发笔记：已复制标题+正文，已保存 \(savedCount) 张图片到相册" + (isVideoSaved ? "，视频已保存" : ""))
+        hotelWebViewUrl = "https://we.ctrip.com/account/login"
+        hotelWebViewPlatform = .ctrip
+        hotelWebViewTitle = "携程发笔记"
+        hotelWebViewHint = "文字已复制，图片已存到相册（\(savedCount) 张）。登录后在内容中心点发布，选图、粘贴文字即可。"
+        hotelWebViewShowGrab = false
+        status = "文字已复制，图片已存到相册，正在打开携程内容中心…"
+        isShowingHotelWebView = true
+        isSendingToCtrip = false
     }
 
     /// Called when the WebView's 抓取图片 returns rendered HTML.
@@ -414,17 +494,7 @@ final class ImageViewModel: ObservableObject {
         guard !items.isEmpty || video != nil else { return }
         isSendingToCtrip = true
         status = "正在准备转到美团…"
-        let text = ctripText
-        if !text.isEmpty {
-            UIPasteboard.general.string = text
-        }
-        if video != nil {
-            await saveVideo()
-        }
-        if !items.isEmpty {
-            await saveAll()
-        }
-        let savedCount = savedIDs.count + liveSavedIDs.count
+        let savedCount = await preparePublishTextAndMedia()
         if let url = URL(string: "imeituan://"), UIApplication.shared.canOpenURL(url) {
             let opened = await UIApplication.shared.open(url)
             status = opened
@@ -446,6 +516,9 @@ final class ImageViewModel: ObservableObject {
         platform = .xiaohongshu
         hotelTitle = ""
         roomGroups = []
+        hotelWebViewHint = nil
+        hotelWebViewTitle = nil
+        hotelWebViewShowGrab = true
         status = ""
         savedIDs = []
         savingIDs = []
@@ -531,6 +604,7 @@ final class ImageViewModel: ObservableObject {
     /// tap 发布笔记, pick the photos just saved, paste the text.
     /// Live Photo items are saved as their stills here (that is what
     /// Ctrip picks up); video notes save the video.
+    /// For a logged-in web flow instead, see publishOnWebCtrip().
     func sendToCtrip() async {
         guard !isSendingToCtrip, !isParsing, !isSavingAll, !isSavingAllLive else { return }
         if items.isEmpty && video == nil {
@@ -540,21 +614,10 @@ final class ImageViewModel: ObservableObject {
         isSendingToCtrip = true
         status = "正在准备转到携程…"
         LivePhotoLog.shared.append("转到携程：开始准备")
-        // 1. Copy the whole article (title + body) to the clipboard.
-        let text = ctripText
-        if !text.isEmpty {
-            UIPasteboard.general.string = text
-            LivePhotoLog.shared.append("转到携程：已复制标题+正文（\(text.count) 字）")
-        }
-        // 2. Save the media to Photos so Ctrip can pick it.
-        if video != nil {
-            await saveVideo()
-        }
-        if !items.isEmpty {
-            await saveAll()
-        }
-        let savedCount = savedIDs.count + liveSavedIDs.count
-        LivePhotoLog.shared.append("转到携程：已保存 \(savedCount) 张图片到相册" + (isVideoSaved ? "，视频已保存" : ""))
+        // 1-2. Copy the whole article (title + body) to the clipboard
+        // and save the media to Photos so Ctrip can pick it.
+        let savedCount = await preparePublishTextAndMedia()
+        LivePhotoLog.shared.append("转到携程：已复制标题+正文，已保存 \(savedCount) 张图片到相册" + (isVideoSaved ? "，视频已保存" : ""))
         // 3. Open the Ctrip app. If it is not installed (or the scheme
         // is blocked), the text and photos are already ready — tell the
         // user to open Ctrip by hand instead of failing silently.
@@ -668,6 +731,27 @@ struct ContentView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(viewModel.isParsing || viewModel.isSavingAll || viewModel.linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+                // Account login: log into Ctrip / Meituan once in the
+                // in-app browser; the login stays in this app, so the
+                // publish page later opens already logged in. This does
+                // not log into the Ctrip / Meituan apps themselves.
+                HStack(spacing: 8) {
+                    Text("账号：")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    Button("登录携程") {
+                        linkFieldFocused = false
+                        viewModel.openLoginWebView(platform: .ctrip)
+                    }
+                    .buttonStyle(.bordered)
+                    Button("登录美团") {
+                        linkFieldFocused = false
+                        viewModel.openLoginWebView(platform: .meituan)
+                    }
+                    .buttonStyle(.bordered)
+                    Spacer()
                 }
 
                 // Status line + log button
@@ -809,6 +893,21 @@ struct ContentView: View {
                         .buttonStyle(.bordered)
                         .disabled(viewModel.isSendingToCtrip || viewModel.isParsing || viewModel.isSavingAll || viewModel.isSavingAllLive)
                     }
+                    // Publish on the web, already logged in: copy the
+                    // text, save the photos, then open the Ctrip content
+                    // center in the in-app browser. If you logged in with
+                    // 「登录携程」 it opens logged in; otherwise this same
+                    // page is the login page.
+                    Button(action: {
+                        linkFieldFocused = false
+                        Task { await viewModel.publishOnWebCtrip() }
+                    }) {
+                        Text(viewModel.isSendingToCtrip ? "正在准备…" : "在网页发笔记（携程内容中心）")
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(viewModel.isSendingToCtrip || viewModel.isParsing || viewModel.isSavingAll || viewModel.isSavingAllLive)
                 }
 
                 // Image list
@@ -861,7 +960,10 @@ struct ContentView: View {
                              },
                              onClose: {
                                  viewModel.isShowingHotelWebView = false
-                             })
+                             },
+                             hint: viewModel.hotelWebViewHint,
+                             screenTitle: viewModel.hotelWebViewTitle,
+                             showGrab: viewModel.hotelWebViewShowGrab)
             }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
