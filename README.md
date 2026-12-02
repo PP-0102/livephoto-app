@@ -1,4 +1,10 @@
-# 实况下载 (LivePhotoApp)
+# 图片视频下载 (LivePhotoApp)
+
+> 2026-12-02 更新：新增携程酒店、美团酒店下载，iOS 15.0–27 通用。
+> - 携程酒店：粘贴酒店链接即可下载全部原图，不用登录；原图 = 去掉尺寸参数的裸地址，缩略图用无水印的 _W_ 版。
+> - 美团酒店：粘贴酒店链接下载全部原图，按房型分组，存到以酒店名命名的相册、每房型一个专辑；美团网页要登录，App 内置浏览器登录后点「抓取图片」即可，登录只留在本机浏览器里。
+> - 发布：解析完点「转到携程发布」/「转到美团」，文案已复制、图片已存相册，再打开对应 App 手动发笔记（携程、美团都没有可带文案直达发布页的公开接口）。
+> - 通用：部署目标 iOS 15.0，代码只用 iOS 15 就有的 API；iOS 16+ 用 NavigationStack，iOS 15 用 NavigationView；最新 Xcode 编译。
 
 A standalone native iOS app (Swift + SwiftUI) that downloads Xiaohongshu
 Live Photos and saves them as real Live Photos to the iPhone Photos library
