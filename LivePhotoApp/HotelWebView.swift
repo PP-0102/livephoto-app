@@ -12,6 +12,11 @@ import WebKit
 //   taps 抓取图片. Cookies stay in the WebView; nothing is uploaded.
 // - Ctrip needs no login, but if it ever shows a verification page the
 //   same sheet is the fallback.
+// - It is also the login / publish browser: the user logs into the
+//   Ctrip content center (we.ctrip.com) or Meituan here once, and the
+//   login cookies stay in this app's WebView, so the publish page opens
+//   already logged in. That login does NOT carry over to the Ctrip /
+//   Meituan apps themselves — they keep their own login state.
 // - The extraction itself reuses the Swift resolvers: 抓取 reads the
 //   rendered page HTML (document.documentElement.outerHTML) and hands
 //   it to CtripResolver / MeituanResolver, so there is only one copy
@@ -25,10 +30,20 @@ struct HotelWebView: UIViewControllerRepresentable {
     /// Called with the rendered HTML when the user taps 抓取图片.
     let onExtract: (String) -> Void
     let onClose: () -> Void
+    /// Login / publish mode: a custom hint replaces the hotel guidance,
+    /// a custom title replaces "酒店页", and `showGrab = false` hides
+    /// the 抓取图片 button (there is nothing to extract on a login or
+    /// publish page). Defaults keep the original hotel behaviour, so
+    /// existing call sites are unchanged.
+    let hint: String? = nil
+    let screenTitle: String? = nil
+    let showGrab: Bool = true
 
     func makeUIViewController(context: Context) -> HotelWebViewController {
         let vc = HotelWebViewController(platform: platform, pageUrl: pageUrl,
-                                        onExtract: onExtract, onClose: onClose)
+                                        onExtract: onExtract, onClose: onClose,
+                                        hint: hint, screenTitle: screenTitle,
+                                        showGrab: showGrab)
         return vc
     }
 
@@ -40,15 +55,22 @@ final class HotelWebViewController: UIViewController, WKNavigationDelegate {
     private let pageUrl: String
     private let onExtract: (String) -> Void
     private let onClose: () -> Void
+    private let hint: String?
+    private let screenTitle: String?
+    private let showGrab: Bool
     private var webView: WKWebView!
     private var statusLabel: UILabel!
 
     init(platform: MediaPlatform, pageUrl: String,
-         onExtract: @escaping (String) -> Void, onClose: @escaping () -> Void) {
+         onExtract: @escaping (String) -> Void, onClose: @escaping () -> Void,
+         hint: String? = nil, screenTitle: String? = nil, showGrab: Bool = true) {
         self.platform = platform
         self.pageUrl = pageUrl
         self.onExtract = onExtract
         self.onClose = onClose
+        self.hint = hint
+        self.screenTitle = screenTitle
+        self.showGrab = showGrab
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -57,7 +79,7 @@ final class HotelWebViewController: UIViewController, WKNavigationDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        title = platform.displayName + "酒店页"
+        title = screenTitle ?? (platform.displayName + "酒店页")
 
         let config = WKWebViewConfiguration()
         config.applicationNameForUserAgent = "Version/17.0 Mobile/15E148 Safari/604.1"
@@ -79,10 +101,14 @@ final class HotelWebViewController: UIViewController, WKNavigationDelegate {
 
         let closeItem = UIBarButtonItem(title: "关闭", style: .plain,
                                         target: self, action: #selector(closeTapped))
-        let grabItem = UIBarButtonItem(title: "抓取图片", style: .done,
-                                       target: self, action: #selector(grabTapped))
         let flex = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
-        toolbar.items = [closeItem, flex, grabItem]
+        if showGrab {
+            let grabItem = UIBarButtonItem(title: "抓取图片", style: .done,
+                                           target: self, action: #selector(grabTapped))
+            toolbar.items = [closeItem, flex, grabItem]
+        } else {
+            toolbar.items = [closeItem, flex]
+        }
 
         NSLayoutConstraint.activate([
             statusLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
@@ -97,9 +123,9 @@ final class HotelWebViewController: UIViewController, WKNavigationDelegate {
             toolbar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
         ])
 
-        statusLabel.text = platform == .meituan
+        statusLabel.text = hint ?? (platform == .meituan
             ? "美团需要登录：请先登录，往下滑动把房型图都加载出来，再点「抓取图片」。"
-            : "如果页面出现验证，请先完成验证，往下滑动加载图片，再点「抓取图片」。"
+            : "如果页面出现验证，请先完成验证，往下滑动加载图片，再点「抓取图片」。")
         if let url = URL(string: pageUrl) {
             webView.load(URLRequest(url: url))
         }
@@ -122,8 +148,12 @@ final class HotelWebViewController: UIViewController, WKNavigationDelegate {
     // MARK: WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        statusLabel.text = (platform == .meituan
-            ? "页面已加载。请登录（如需），往下滑动加载房型图，再点「抓取图片」。"
-            : "页面已加载。往下滑动加载图片，再点「抓取图片」。")
+        // Login / publish mode keeps its own hint; hotel mode shows the
+        // loaded guidance.
+        if hint == nil {
+            statusLabel.text = (platform == .meituan
+                ? "页面已加载。请登录（如需），往下滑动加载房型图，再点「抓取图片」。"
+                : "页面已加载。往下滑动加载图片，再点「抓取图片」。")
+        }
     }
 }
