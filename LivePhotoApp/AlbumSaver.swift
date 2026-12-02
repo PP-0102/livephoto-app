@@ -78,9 +78,10 @@ struct AlbumSaver {
         var identifier: String?
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             PHPhotoLibrary.shared().performChanges({
-                if let request = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title) {
+                // creationRequestForAssetCollection returns a non-Optional
+                // in the current SDK, so `if let` on it fails to compile.
+                let request = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title)
                     identifier = request.placeholderForCreatedAssetCollection.localIdentifier
-                }
             }, completionHandler: { success, error in
                 if let error = error {
                     continuation.resume(throwing: error)
