@@ -4,6 +4,13 @@
 # user's own iPhone with their free Apple ID. Free Apple IDs must refresh
 # the app every 7 days (AltStore does this automatically when the iPhone is
 # on the same Wi-Fi as AltServer).
+#
+# How to use:
+# 1. Push this workflow (it lives in .github/workflows/) to the repo.
+# 2. Go to the repo's Actions tab, run "Build unsigned IPA" (or push a
+#    commit to trigger it automatically).
+# 3. Download the LivePhotoApp-unsigned.ipa artifact from the run.
+# 4. Send the .ipa to the iPhone and install it with AltStore (+).
 
 name: Build unsigned IPA
 
