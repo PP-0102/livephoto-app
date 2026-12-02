@@ -38,6 +38,21 @@ struct HotelWebView: UIViewControllerRepresentable {
     let hint: String? = nil
     let screenTitle: String? = nil
     let showGrab: Bool = true
+    /// Explicit init: the memberwise init is not reliable here (the
+    /// compiler resolved the 7-argument call site to a 4-argument init
+    /// and rejected hint / screenTitle / showGrab as extra arguments),
+    /// so spell it out. The last three default to hotel behaviour.
+    init(platform: MediaPlatform, pageUrl: String,
+         onExtract: @escaping (String) -> Void, onClose: @escaping () -> Void,
+         hint: String? = nil, screenTitle: String? = nil, showGrab: Bool = true) {
+        self.platform = platform
+        self.pageUrl = pageUrl
+        self.onExtract = onExtract
+        self.onClose = onClose
+        self.hint = hint
+        self.screenTitle = screenTitle
+        self.showGrab = showGrab
+    }
 
     func makeUIViewController(context: Context) -> HotelWebViewController {
         let vc = HotelWebViewController(platform: platform, pageUrl: pageUrl,
