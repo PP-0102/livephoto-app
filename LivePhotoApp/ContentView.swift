@@ -233,15 +233,16 @@ final class ImageViewModel: ObservableObject {
     }
 
     /// Publish to Ctrip on the web: prepare text + photos, then open
-    /// the Ctrip content center in the in-app browser. Open the center
-    /// home (https://we.ctrip.com/) — NOT /account/login: verified
-    /// 2026-12-03, the login page shows a 登录 button even when the
-    /// user is already logged in (one extra tap to enter), while / serves
-    /// the console directly when logged in and 302-redirects logged-out
-    /// users to the login page with backurl=/, so they land on the
-    /// console right after logging in. If the user already logged in
-    /// with 「登录携程」, the center opens logged in and they can
-    /// publish directly; otherwise login and publish happen in one place.
+/// the Ctrip 图文 editor in the in-app browser. Open the editor
+/// directly (https://we.ctrip.com/publish/publishPictureText —
+/// address supplied by the user 2026-12-03, verified same day:
+/// logged-out requests 302 to the login page with this page as
+/// backurl, so logged-in users land straight on the editor and
+/// logged-out users land there right after logging in). If the user
+/// already logged in with 「登录携程」, the editor opens logged in.
+/// The editor itself cannot be pre-filled — no Ctrip API or
+/// prefilled-post link exists — so the user still picks the saved
+/// photos and pastes the copied text inside the editor.
     func publishOnWebCtrip() async {
         guard !isSendingToCtrip, !isParsing, !isSavingAll, !isSavingAllLive else { return }
         if items.isEmpty && video == nil {
@@ -252,10 +253,10 @@ final class ImageViewModel: ObservableObject {
         status = "正在准备在网页发笔记…"
         let savedCount = await preparePublishTextAndMedia()
         LivePhotoLog.shared.append("网页发笔记：已复制标题+正文，已保存 \(savedCount) 张图片到相册" + (isVideoSaved ? "，视频已保存" : ""))
-        hotelWebViewUrl = "https://we.ctrip.com/"
+        hotelWebViewUrl = "https://we.ctrip.com/publish/publishPictureText"
         hotelWebViewPlatform = .ctrip
         hotelWebViewTitle = "携程发笔记"
-        hotelWebViewHint = "文字已复制，图片已存到相册（\(savedCount) 张）。已登录会直接进入内容中心，点发布、选图、粘贴文字即可。"
+        hotelWebViewHint = "文字已复制，图片已存到相册（\(savedCount) 张）。已打开图文编辑器：添加图片选刚保存的图，点文字框粘贴即可。"
         hotelWebViewShowGrab = false
         status = "文字已复制，图片已存到相册，正在打开携程内容中心…"
         isShowingHotelWebView = true
