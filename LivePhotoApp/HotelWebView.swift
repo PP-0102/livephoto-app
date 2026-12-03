@@ -35,9 +35,9 @@ struct HotelWebView: UIViewControllerRepresentable {
     /// the 抓取图片 button (there is nothing to extract on a login or
     /// publish page). Defaults keep the original hotel behaviour, so
     /// existing call sites are unchanged.
-    let hint: String? = nil
-    let screenTitle: String? = nil
-    let showGrab: Bool = true
+    let hint: String?
+    let screenTitle: String?
+    let showGrab: Bool
     /// Explicit init: the memberwise init is not reliable here (the
     /// compiler resolved the 7-argument call site to a 4-argument init
     /// and rejected hint / screenTitle / showGrab as extra arguments),
