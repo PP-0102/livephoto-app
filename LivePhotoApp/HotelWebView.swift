@@ -17,6 +17,11 @@ import WebKit
 //   login cookies stay in this app's WebView, so the publish page opens
 //   already logged in. That login does NOT carry over to the Ctrip /
 //   Meituan apps themselves — they keep their own login state.
+// - Login / publish pages use a clean mobile UA (preferredContentMode
+//   .mobile, no appended UA segment) plus a zoom-friendly viewport, so
+//   the content center renders its mobile layout when it has one
+//   instead of the desktop one. Hotel extraction keeps the old UA
+//   behaviour untouched.
 // - The extraction itself reuses the Swift resolvers: 抓取 reads the
 //   rendered page HTML (document.documentElement.outerHTML) and hands
 //   it to CtripResolver / MeituanResolver, so there is only one copy
@@ -35,9 +40,15 @@ struct HotelWebView: UIViewControllerRepresentable {
     /// the 抓取图片 button (there is nothing to extract on a login or
     /// publish page). Defaults keep the original hotel behaviour, so
     /// existing call sites are unchanged.
+    /// NOTE: these have NO default values here on purpose — the explicit
+    /// init below assigns them once. A `let` with a `= nil` / `= true`
+    /// default cannot be assigned again in init ("immutable value may
+    /// only be initialized once"); the init's own parameter defaults
+    /// are what keep old call sites working.
     let hint: String?
     let screenTitle: String?
     let showGrab: Bool
+
     /// Explicit init: the memberwise init is not reliable here (the
     /// compiler resolved the 7-argument call site to a 4-argument init
     /// and rejected hint / screenTitle / showGrab as extra arguments),
@@ -97,7 +108,20 @@ final class HotelWebViewController: UIViewController, WKNavigationDelegate {
         title = screenTitle ?? (platform.displayName + "酒店页")
 
         let config = WKWebViewConfiguration()
-        config.applicationNameForUserAgent = "Version/17.0 Mobile/15E148 Safari/604.1"
+        if showGrab {
+            // Hotel extraction: keep the existing UA behaviour — the
+            // mobile hotel pages render and parse as before.
+            config.applicationNameForUserAgent = "Version/17.0 Mobile/15E148 Safari/604.1"
+        } else {
+            // Login / publish: clean mobile Safari UA. The appended
+            // segment above made the Ctrip content center render its
+            // desktop layout inside the app, which is unusable on a
+            // phone; with the plain mobile UA the site serves its
+            // mobile layout when it has one.
+            let prefs = WKWebpagePreferences()
+            prefs.preferredContentMode = .mobile
+            config.defaultWebpagePreferences = prefs
+        }
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
         webView.translatesAutoresizingMaskIntoConstraints = false
@@ -163,6 +187,17 @@ final class HotelWebViewController: UIViewController, WKNavigationDelegate {
     // MARK: WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if hint != nil {
+            // Login / publish mode: make the page phone-friendly. The
+            // console's viewport disables pinch-zoom, which leaves its
+            // desktop layout unreadable on a phone; force a
+            // device-width viewport that allows zooming.
+            webView.evaluateJavaScript("""
+                (function(){var m=document.querySelector('meta[name=viewport]');
+                if(m){m.setAttribute('content','width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes');}
+                else{var n=document.createElement('meta');n.setAttribute('name','viewport');n.setAttribute('content','width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes');document.head.appendChild(n);}})();
+                """, completionHandler: nil)
+        }
         // Login / publish mode keeps its own hint; hotel mode shows the
         // loaded guidance.
         if hint == nil {
