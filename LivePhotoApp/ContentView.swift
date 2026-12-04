@@ -256,7 +256,7 @@ final class ImageViewModel: ObservableObject {
         hotelWebViewUrl = "https://we.ctrip.com/publish/publishPictureText"
         hotelWebViewPlatform = .ctrip
         hotelWebViewTitle = "携程发笔记"
-        hotelWebViewHint = "文字已复制，图片已存到相册（\(savedCount) 张）。已打开图文编辑器：添加图片选刚保存的图，点文字框粘贴即可。"
+        hotelWebViewHint = "文字已复制，图片已存到相册（\(savedCount) 张）。已打开图文编辑器：添加图片选刚保存的图，点文字框粘贴即可；文案在上方板块，点「复制文案」可再复制。"
         hotelWebViewShowGrab = false
         status = "文字已复制，图片已存到相册，正在打开携程内容中心…"
         isShowingHotelWebView = true
@@ -959,6 +959,11 @@ struct ContentView: View {
                 LogView(viewModel: viewModel)
             }
             .sheet(isPresented: $viewModel.isShowingHotelWebView) {
+                // The copy-text panel only belongs to the publish sheet
+                // (title "携程发笔记", set by publishOnWebCtrip): it
+                // shows ctripText with a 复制文案 button. Login and
+                // hotel sheets get nil and no panel
+
                 HotelWebView(platform: viewModel.hotelWebViewPlatform,
                              pageUrl: viewModel.hotelWebViewUrl,
                              onExtract: { html in
@@ -969,7 +974,7 @@ struct ContentView: View {
                              },
                              hint: viewModel.hotelWebViewHint,
                              screenTitle: viewModel.hotelWebViewTitle,
-                             showGrab: viewModel.hotelWebViewShowGrab)
+                             showGrab: viewModel.hotelWebViewShowGrab,                             copyText: viewModel.hotelWebViewTitle == "携程发笔记" ? viewModel.ctripText : nil)
             }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
