@@ -22,6 +22,9 @@ import WebKit
 //   the content center renders its mobile layout when it has one
 //   instead of the desktop one. Hotel extraction keeps the old UA
 //   behaviour untouched.
+// - Publish mode also shows the article text in a panel above the
+//   WebView with a 复制文案 button, so the text can be re-copied from
+//   inside the sheet if the clipboard was overwritten.
 // - The extraction itself reuses the Swift resolvers: 抓取 reads the
 //   rendered page HTML (document.documentElement.outerHTML) and hands
 //   it to CtripResolver / MeituanResolver, so there is only one copy
@@ -45,17 +48,22 @@ struct HotelWebView: UIViewControllerRepresentable {
     /// default cannot be assigned again in init ("immutable value may
     /// only be initialized once"); the init's own parameter defaults
     /// are what keep old call sites working.
+    /// `copyText` (publish mode only): the article text shown in a
+    /// panel above the WebView, with a 复制文案 button to re-copy it
+    /// if the clipboard was overwritten. nil = no panel.
     let hint: String?
     let screenTitle: String?
     let showGrab: Bool
+    let copyText: String?
 
     /// Explicit init: the memberwise init is not reliable here (the
     /// compiler resolved the 7-argument call site to a 4-argument init
     /// and rejected hint / screenTitle / showGrab as extra arguments),
-    /// so spell it out. The last three default to hotel behaviour.
+    /// so spell it out. The last four default to hotel behaviour.
     init(platform: MediaPlatform, pageUrl: String,
          onExtract: @escaping (String) -> Void, onClose: @escaping () -> Void,
-         hint: String? = nil, screenTitle: String? = nil, showGrab: Bool = true) {
+         hint: String? = nil, screenTitle: String? = nil, showGrab: Bool = true,
+         copyText: String? = nil) {
         self.platform = platform
         self.pageUrl = pageUrl
         self.onExtract = onExtract
@@ -63,13 +71,14 @@ struct HotelWebView: UIViewControllerRepresentable {
         self.hint = hint
         self.screenTitle = screenTitle
         self.showGrab = showGrab
+        self.copyText = copyText
     }
 
     func makeUIViewController(context: Context) -> HotelWebViewController {
         let vc = HotelWebViewController(platform: platform, pageUrl: pageUrl,
                                         onExtract: onExtract, onClose: onClose,
                                         hint: hint, screenTitle: screenTitle,
-                                        showGrab: showGrab)
+                                        showGrab: showGrab, copyText: copyText)
         return vc
     }
 
@@ -84,12 +93,14 @@ final class HotelWebViewController: UIViewController, WKNavigationDelegate {
     private let hint: String?
     private let screenTitle: String?
     private let showGrab: Bool
+    private let copyText: String?
     private var webView: WKWebView!
     private var statusLabel: UILabel!
 
     init(platform: MediaPlatform, pageUrl: String,
          onExtract: @escaping (String) -> Void, onClose: @escaping () -> Void,
-         hint: String? = nil, screenTitle: String? = nil, showGrab: Bool = true) {
+         hint: String? = nil, screenTitle: String? = nil, showGrab: Bool = true,
+         copyText: String? = nil) {
         self.platform = platform
         self.pageUrl = pageUrl
         self.onExtract = onExtract
@@ -97,6 +108,7 @@ final class HotelWebViewController: UIViewController, WKNavigationDelegate {
         self.hint = hint
         self.screenTitle = screenTitle
         self.showGrab = showGrab
+        self.copyText = copyText
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -141,26 +153,73 @@ final class HotelWebViewController: UIViewController, WKNavigationDelegate {
         let closeItem = UIBarButtonItem(title: "关闭", style: .plain,
                                         target: self, action: #selector(closeTapped))
         let flex = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
+        var toolbarItems: [UIBarButtonItem] = [closeItem, flex]
+        if copyText != nil {
+            let copyItem = UIBarButtonItem(title: "复制文案", style: .done,
+                                           target: self, action: #selector(copyTapped))
+            toolbarItems.append(copyItem)
+        }
         if showGrab {
             let grabItem = UIBarButtonItem(title: "抓取图片", style: .done,
                                            target: self, action: #selector(grabTapped))
-            toolbar.items = [closeItem, flex, grabItem]
-        } else {
-            toolbar.items = [closeItem, flex]
+            toolbarItems.append(grabItem)
+        }
+        toolbar.items = toolbarItems
+
+        // Copy-text panel (publish mode only): shows the article text
+        // above the WebView, so the user can read it and re-copy it
+        // from inside the sheet if the clipboard was overwritten.
+        var copyHeaderLabel: UILabel?
+        var copyTextView: UITextView?
+        if let text = copyText, !text.isEmpty {
+            let header = UILabel()
+            header.font = .systemFont(ofSize: 13, weight: .semibold)
+            header.textColor = .secondaryLabel
+            header.text = "文案"
+            header.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(header)
+            copyHeaderLabel = header
+
+            let textView = UITextView()
+            textView.font = .systemFont(ofSize: 14)
+            textView.textColor = .label
+            textView.backgroundColor = .secondarySystemBackground
+            textView.layer.cornerRadius = 8
+            textView.isEditable = false
+            textView.isSelectable = true
+            textView.textContainerInset = UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
+            textView.text = text
+            textView.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(textView)
+            copyTextView = textView
         }
 
-        NSLayoutConstraint.activate([
+        var constraints: [NSLayoutConstraint] = [
             statusLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
             statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
             statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            webView.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 8),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: toolbar.topAnchor),
             toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             toolbar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-        ])
+        ]
+        if let header = copyHeaderLabel, let textView = copyTextView {
+            constraints += [
+                header.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 8),
+                header.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+                header.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+                textView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 4),
+                textView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+                textView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+                textView.heightAnchor.constraint(equalToConstant: 130),
+                webView.topAnchor.constraint(equalTo: textView.bottomAnchor, constant: 8),
+            ]
+        } else {
+            constraints.append(webView.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 8))
+        }
+        NSLayoutConstraint.activate(constraints)
 
         statusLabel.text = hint ?? (platform == .meituan
             ? "美团需要登录：请先登录，往下滑动把房型图都加载出来，再点「抓取图片」。"
@@ -171,6 +230,13 @@ final class HotelWebViewController: UIViewController, WKNavigationDelegate {
     }
 
     @objc private func closeTapped() { onClose() }
+
+    @objc private func copyTapped() {
+        if let text = copyText, !text.isEmpty {
+            UIPasteboard.general.string = text
+            statusLabel.text = "文案已复制，去编辑器里粘贴即可。"
+        }
+    }
 
     @objc private func grabTapped() {
         statusLabel.text = "正在抓取…"
