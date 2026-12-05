@@ -263,6 +263,69 @@ final class ImageViewModel: ObservableObject {
         isSendingToCtrip = false
     }
 
+    /// Publish to Xiaohongshu on the web: same hand-off as Ctrip —
+    /// copy the text, save the media to Photos, then open the creator
+    /// platform publish page in the in-app browser. Verified 2026-12-05:
+    /// the publish page is https://creator.xiaohongshu.com/publish/publish
+    /// (its shell loads the project-publish-vue/components chunks;
+    /// several guides use this URL). Logged-out users land on the login
+    /// page; log in by SMS code and the cookies stay in this app, so it
+    /// opens logged in after one login. Xiaohongshu caps the title at
+    /// 20 chars and the body at 1000 chars — trim in the editor if the
+    /// text is longer. The editor cannot be pre-filled, so the user
+    /// still uploads the saved photos/video and pastes the text.
+    func publishOnWebXiaohongshu() async {
+        guard !isSendingToCtrip, !isParsing, !isSavingAll, !isSavingAllLive else { return }
+        if items.isEmpty && video == nil {
+            await parse()
+        }
+        guard !items.isEmpty || video != nil else { return }
+        isSendingToCtrip = true
+        status = "正在准备在网页发小红书…"
+        let savedCount = await preparePublishTextAndMedia()
+        LivePhotoLog.shared.append("网页发小红书：已复制标题+正文，已保存 \(savedCount) 张图片到相册" + (isVideoSaved ? "，视频已保存" : ""))
+        hotelWebViewUrl = "https://creator.xiaohongshu.com/publish/publish"
+        hotelWebViewPlatform = .xiaohongshu
+        hotelWebViewTitle = "小红书发笔记"
+        hotelWebViewHint = "文字已复制，图片已存到相册（\(savedCount) 张）。已打开小红书发布页：上传刚保存的图/视频，填标题（最多20字）和正文；文案在上方板块，点「复制文案」可再复制。"
+        hotelWebViewShowGrab = false
+        status = "文字已复制，图片已存到相册，正在打开小红书创作服务平台…"
+        isShowingHotelWebView = true
+        isSendingToCtrip = false
+    }
+
+    /// Publish to Douyin on the web: same hand-off — copy the text,
+    /// save the media to Photos, then open the creator center upload
+    /// page in the in-app browser. Verified 2026-12-05: the upload page
+    /// is https://creator.douyin.com/creator-micro/content/upload (after
+    /// upload the URL becomes /content/post/video; success lands on
+    /// content/manage or shows 发布成功). Logged-out users see the login
+    /// screen; log in by SMS code and the cookies stay in this app, so
+    /// it opens logged in after one login. Douyin caps the title at 30
+    /// chars. This page is for video upload; for a 图文 note, use the
+    /// page's own navigation to its 图文 entry. The editor cannot be
+    /// pre-filled, so the user still uploads the saved video and pastes
+    /// the text.
+    func publishOnWebDouyin() async {
+        guard !isSendingToCtrip, !isParsing, !isSavingAll, !isSavingAllLive else { return }
+        if items.isEmpty && video == nil {
+            await parse()
+        }
+        guard !items.isEmpty || video != nil else { return }
+        isSendingToCtrip = true
+        status = "正在准备在网页发抖音…"
+        let savedCount = await preparePublishTextAndMedia()
+        LivePhotoLog.shared.append("网页发抖音：已复制标题+正文，已保存 \(savedCount) 张图片到相册" + (isVideoSaved ? "，视频已保存" : ""))
+        hotelWebViewUrl = "https://creator.douyin.com/creator-micro/content/upload"
+        hotelWebViewPlatform = .douyin
+        hotelWebViewTitle = "抖音发作品"
+        hotelWebViewHint = "文字已复制，视频已存到相册。已打开抖音投稿页：点上传选刚保存的视频，填标题（最多30字）和简介；文案在上方板块，点「复制文案」可再复制。"
+        hotelWebViewShowGrab = false
+        status = "文字已复制，视频已存到相册，正在打开抖音创作者中心…"
+        isShowingHotelWebView = true
+        isSendingToCtrip = false
+    }
+
     /// Called when the WebView's 抓取图片 returns rendered HTML.
     func parseHotelHTML(_ html: String) {
         isShowingHotelWebView = false
@@ -914,6 +977,34 @@ struct ContentView: View {
                     }
                     .buttonStyle(.bordered)
                     .disabled(viewModel.isSendingToCtrip || viewModel.isParsing || viewModel.isSavingAll || viewModel.isSavingAllLive)
+                    // Same web hand-off for Xiaohongshu: copy the text,
+                    // save the media, open the creator platform publish
+                    // page. First use shows the login page — log in by
+                    // SMS code and it opens the publish page logged in.
+                    Button(action: {
+                        linkFieldFocused = false
+                        Task { await viewModel.publishOnWebXiaohongshu() }
+                    }) {
+                        Text(viewModel.isSendingToCtrip ? "正在准备…" : "在网页发笔记（小红书创作平台）")
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(viewModel.isSendingToCtrip || viewModel.isParsing || viewModel.isSavingAll || viewModel.isSavingAllLive)
+                    // Same web hand-off for Douyin: copy the text, save
+                    // the media, open the creator center upload page.
+                    // First use shows the login screen — log in by SMS
+                    // code and it opens the upload page logged in.
+                    Button(action: {
+                        linkFieldFocused = false
+                        Task { await viewModel.publishOnWebDouyin() }
+                    }) {
+                        Text(viewModel.isSendingToCtrip ? "正在准备…" : "在网页发作品（抖音创作者中心）")
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(viewModel.isSendingToCtrip || viewModel.isParsing || viewModel.isSavingAll || viewModel.isSavingAllLive)
                 }
 
                 // Image list
@@ -959,10 +1050,10 @@ struct ContentView: View {
                 LogView(viewModel: viewModel)
             }
             .sheet(isPresented: $viewModel.isShowingHotelWebView) {
-                // The copy-text panel only belongs to the publish sheet
-                // (title "携程发笔记", set by publishOnWebCtrip): it
-                // shows ctripText with a 复制文案 button. Login and
-                // hotel sheets get nil and no panel
+                // The copy-text panel only belongs to the publish sheets
+                // (titles set by publishOnWebCtrip / publishOnWebXiaohongshu /
+                // publishOnWebDouyin): it shows ctripText with a 复制文案
+                // button. Login and hotel sheets get nil and no panel
 
                 HotelWebView(platform: viewModel.hotelWebViewPlatform,
                              pageUrl: viewModel.hotelWebViewUrl,
@@ -974,7 +1065,7 @@ struct ContentView: View {
                              },
                              hint: viewModel.hotelWebViewHint,
                              screenTitle: viewModel.hotelWebViewTitle,
-                             showGrab: viewModel.hotelWebViewShowGrab,                             copyText: viewModel.hotelWebViewTitle == "携程发笔记" ? viewModel.ctripText : nil)
+                             showGrab: viewModel.hotelWebViewShowGrab,                             copyText: ["携程发笔记", "小红书发笔记", "抖音发作品"].contains(viewModel.hotelWebViewTitle ?? "") ? viewModel.ctripText : nil)
             }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
