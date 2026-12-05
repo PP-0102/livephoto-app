@@ -20,7 +20,9 @@ import WebKit
 // - Login / publish pages use a clean mobile UA (preferredContentMode
 //   .mobile, no appended UA segment) plus a zoom-friendly viewport, so
 //   the content center renders its mobile layout when it has one
-//   instead of the desktop one. Hotel extraction keeps the old UA
+//   instead of the desktop one. Exception: Douyin's creator center
+//   runs a browser check that rejects mobile browsers, so its pages
+//   get desktop content mode instead. Hotel extraction keeps the old UA
 //   behaviour untouched.
 // - Publish mode also shows the article text in a panel above the
 //   WebView with a 复制文案 button, so the text can be re-copied from
@@ -130,8 +132,12 @@ final class HotelWebViewController: UIViewController, WKNavigationDelegate {
             // desktop layout inside the app, which is unusable on a
             // phone; with the plain mobile UA the site serves its
             // mobile layout when it has one.
+            // Exception: Douyin's creator center runs a browser check
+            // that rejects mobile browsers, so it gets the desktop
+            // content mode (macOS Safari UA) and renders its desktop
+            // console, still zoomable via the viewport fix below.
             let prefs = WKWebpagePreferences()
-            prefs.preferredContentMode = .mobile
+            prefs.preferredContentMode = pageUrl.contains("creator.douyin.com") ? .desktop : .mobile
             config.defaultWebpagePreferences = prefs
         }
         webView = WKWebView(frame: .zero, configuration: config)
